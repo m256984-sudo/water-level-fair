@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart IoT Water Level Monitoring System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const COMPONENTS_DATA = [
+      {
+        id: 'nodemcu',
+        name: 'NodeMCU ESP8266',
+        role: 'The Brain & Wi-Fi Chip',
+        emoji: '🧠',
+        color: 'bg-indigo-50 border-indigo-200 text-indigo-900',
+        badge: 'bg-indigo-100 text-indigo-800',
+        analogy: 'Like a smart manager who checks the water, switches the motor, and texts your phone.',
+        description: 'A tiny microcontroller with built-in Wi-Fi. It reads distance from the sensor, decides when to switch the pump, updates the screen, and sends live data to the Blynk cloud.'
+      },
+      {
+        id: 'ultrasonic',
+        name: 'Ultrasonic Sensor (HC-SR04)',
+        role: 'The Contactless Measuring Tape',
+        emoji: '📡',
+        color: 'bg-cyan-50 border-cyan-200 text-cyan-900',
+        badge: 'bg-cyan-100 text-cyan-800',
+        analogy: 'Works just like a bat or dolphin using echoes to measure distance without touching water.',
+        description: 'Mounted at the top of the tank, it sends invisible high-frequency sound pulses downward and measures how fast the echo bounces back from the water surface.'
+      },
+      {
+        id: 'lcd',
+        name: '16x2 LCD + I2C Adapter',
+        role: 'The Local Tank Display',
+        emoji: '📟',
+        color: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+        badge: 'bg-emerald-100 text-emerald-800',
+        analogy: 'Like a car dashboard right next to the tank—no phone needed to check status.',
+        description: 'Shows the exact water percentage and pump ON/OFF state on the spot. The I2C adapter reduces 16 messy wires down to just 4 neat connections.'
+      },
+      {
+        id: 'relay',
+        name: '5V Relay Module',
+        role: 'The Heavy-Duty Safety Switch',
+        emoji: '⚡',
+        color: 'bg-amber-50 border-amber-200 text-amber-900',
+        badge: 'bg-amber-100 text-amber-800',
+        analogy: 'Like a safe finger pressing the heavy motor switch on command from the tiny microchip.',
+        description: 'Protects the delicate 3.3V NodeMCU by acting as an electrically isolated switch that safely turns a high-power AC water pump ON or OFF.'
+      },
+      {
+        id: 'blynk',
+        name: 'Blynk IoT Mobile App',
+        role: 'The Remote Control in Your Pocket',
+        emoji: '📱',
+        color: 'bg-sky-50 border-sky-200 text-sky-900',
+        badge: 'bg-sky-100 text-sky-800',
+        analogy: 'Lets you check your home water tank from your office or while traveling.',
+        description: 'Connects over the internet to display a live water gauge, pump status indicator, and manual override toggle from anywhere in the world.'
+      }
+    ];
+
+    const QUIZ_QUESTIONS = [
+      {
+        id: 1,
+        question: '1. How does the ultrasonic sensor measure the water level without getting wet?',
+        options: [
+          'By floating on top of the water like a fishing bobber',
+          'By sending sound waves and timing how fast the echo bounces back',
+          'By measuring the weight of the water tank',
+          'By using an underwater camera'
+        ],
+        correctIndex: 1,
+        explanation: 'Just like bats use echolocation, the ultrasonic sensor bounces sound waves off the water surface to calculate distance without touching the water!'
+      },
+      {
+        id: 2,
+        question: '2. Why do we use a Relay Module instead of connecting the water pump directly to the NodeMCU?',
+        options: [
+          'To make the water taste cleaner',
+          'Because the NodeMCU runs on tiny 3.3V power and needs a safe switch for a high-power motor',
+          'To boost the home Wi-Fi signal',
+          'To store extra water in the pipes'
+        ],
+        correctIndex: 1,
+        explanation: 'A water motor uses high voltage that would instantly burn out a small microchip. The relay acts as a safe, isolated bridge between them.'
+      },
+      {
+        id: 3,
+        question: '3. What is the main advantage of adding the I2C adapter to the 16x2 LCD display?',
+        options: [
+          'It makes the screen waterproof',
+          'It reduces wiring from 16 wires down to just 4 clean wires',
+          'It allows the LCD to play videos',
+          'It powers the water pump directly'
+        ],
+        correctIndex: 1,
+        explanation: 'Standard LCDs require many pins and messy wiring. The I2C adapter simplifies connections to just Power, Ground, and 2 data wires.'
+      },
+      {
+        id: 4,
+        question: '4. In automatic mode, what happens when the water level reaches 90% or higher?',
+        options: [
+          'The pump turns ON faster',
+          'The pump automatically turns OFF to prevent water overflow and electricity waste',
+          'The Blynk app deletes itself',
+          'The sensor stops measuring'
+        ],
+        correctIndex: 1,
+        explanation: 'Automatic cutoff at 90%+ stops overhead tank overflow—saving thousands of liters of water and electricity every year.'
+      },
+      {
+        id: 5,
+        question: '5. How can parents monitor and control this system when they are away from home?',
+        options: [
+          'By calling the plumber every hour',
+          'Through the Blynk IoT smartphone app connected to the NodeMCU via Wi-Fi',
+          'By looking through binoculars at the roof',
+          'It only works when standing next to the tank'
+        ],
+        correctIndex: 1,
+        explanation: 'Because the NodeMCU ESP8266 has built-in Wi-Fi, it syncs live tank levels and pump controls straight to the Blynk app on your phone.'
+      }
+    ];
+
+    function App() {
+      const [waterLevel, setWaterLevel] = useState(45);
+      const [autoMode, setAutoMode] = useState(true);
+      const [pumpOn, setPumpOn] = useState(true);
+      const [isFilling, setIsFilling] = useState(false);
+
+      const [selectedAnswers, setSelectedAnswers] = useState({});
+      const [quizSubmitted, setQuizSubmitted] = useState(false);
+      const [parentName, setParentName] = useState('');
+      const [rating, setRating] = useState(5);
+      const [comment, setComment] = useState('');
+      const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+
+      useEffect(() => {
+        if (!autoMode) return;
+        if (waterLevel <= 20) setPumpOn(true);
+        else if (waterLevel >= 90) setPumpOn(false);
+      }, [waterLevel, autoMode]);
+
+      useEffect(() => {
+        if (!isFilling) return;
+        const interval = setInterval(() => {
+          setWaterLevel((prev) => {
+            if (prev >= 95) {
+              setIsFilling(false);
+              return 95;
+            }
+            return prev + 2;
+          });
+        }, 250);
+        return () => clearInterval(interval);
+      }, [isFilling]);
+
+      const handleResetBooth = () => {
+        setWaterLevel(45);
+        setAutoMode(true);
+        setPumpOn(true);
+        setIsFilling(false);
+        setSelectedAnswers({});
+        setQuizSubmitted(false);
+        setParentName('');
+        setRating(5);
+        setComment('');
+        setFeedbackSubmitted(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      const score = QUIZ_QUESTIONS.reduce(
+        (acc, q) => acc + (selectedAnswers[q.id] === q.correctIndex ? 1 : 0),
+        0
+      );
+
+      const distanceCm = Math.round(100 - waterLevel * 0.85);
+
+      return (
+        <div className="min-h-screen bg-slate-50 text-slate-800 font-sans pb-16">
+          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xl shadow-sm">
+                  💧
+                </div>
+                <div>
+                  <h1 className="font-bold text-slate-900 text-base sm:text-lg leading-tight">
+                    Smart IoT Water Level Monitor
+                  </h1>
+                  <p className="text-xs text-slate-500">Academic Science Fair Interactive Showcase</p>
+                </div>
+              </div>
+              <button
+                onClick={handleResetBooth}
+                className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-medium transition shadow-sm cursor-pointer"
+              >
+                ↻ Reset for Next Visitor
+              </button>
+            </div>
+          </header>
+
+          <section className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white py-10 px-4">
+            <div className="max-w-5xl mx-auto">
+              <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-blue-100 text-xs font-semibold tracking-wide uppercase mb-3">
+                Welcome Parents & Guests 👋
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3">
+                Never Let Your Water Tank Overflow Again
+              </h2>
+              <p className="text-blue-100 max-w-2xl text-sm sm:text-base leading-relaxed">
+                Every day, thousands of liters of clean water and electricity are wasted when overhead water pumps are forgotten ON. Try our interactive simulator below to see how our low-cost IoT prototype solves this automatically!
+              </p>
+            </div>
+          </section>
+
+          <main className="max-w-5xl mx-auto px-4 mt-8 space-y-12">
+            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900">1. Try the Live System Simulator</h3>
+                  <p className="text-sm text-slate-500">Drag the water slider or click a preset to watch all hardware parts react together.</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => { setIsFilling(false); setWaterLevel(15); }}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 cursor-pointer"
+                  >
+                    Low (15%)
+                  </button>
+                  <button
+                    onClick={() => { setIsFilling(false); setWaterLevel(50); }}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-100 text-blue-800 hover:bg-blue-200 cursor-pointer"
+                  >
+                    Half (50%)
+                  </button>
+                  <button
+                    onClick={() => { setIsFilling(false); setWaterLevel(92); }}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 cursor-pointer"
+                  >
+                    Full (92%)
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div className="lg:col-span-5 flex flex-col items-center">
+                  <div className="w-52 h-64 rounded-b-3xl rounded-t-xl border-4 border-slate-700 bg-slate-100 relative overflow-hidden shadow-inner">
+                    <div className="absolute top-0 inset-x-0 h-6 bg-slate-800 text-white text-[10px] font-mono flex items-center justify-center tracking-wider z-10">
+                      📡 ULTRASONIC ({distanceCm} cm)
+                    </div>
+                    <div className="absolute top-7 left-1/2 -translate-x-1/2 flex flex-col items-center opacity-60 pointer-events-none z-10">
+                      <span className="text-[10px] text-blue-600 font-bold">(( ▾ ))</span>
+                    </div>
+                    <div
+                      className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-blue-600 to-cyan-400 transition-all duration-300 flex items-start justify-center pt-2"
+                      style={{ height: `${waterLevel}%` }}
+                    >
+                      <span className="text-white font-extrabold text-lg drop-shadow">
+                        {waterLevel}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full max-w-xs mt-4 space-y-2">
+                    <div className="flex justify-between text-xs font-semibold text-slate-600">
+                      <span>Adjust Water Level</span>
+                      <span>{waterLevel}% Full</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="5"
+                      max="100"
+                      value={waterLevel}
+                      onChange={(e) => {
+                        setIsFilling(false);
+                        setWaterLevel(Number(e.target.value));
+                      }}
+                      className="w-full accent-blue-600 cursor-pointer"
+                    />
+                    <button
+                      onClick={() => setIsFilling(!isFilling)}
+                      className={`w-full py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        isFilling
+                          ? 'bg-rose-100 text-rose-700 hover:bg-rose-200'
+                          : 'bg-blue-600 text-white hover:bg-blue-700'
+                      }`}
+                    >
+                      {isFilling ? '⏸ Stop Auto-Fill Demo' : '▶ Simulate Tank Filling Up'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="p-4 rounded-xl bg-slate-900 border-2 border-slate-700 shadow">
+                    <div className="flex justify-between items-center text-xs text-slate-400 mb-2">
+                      <span>📟 16x2 I2C LCD Display (At Tank)</span>
+                      <span className="text-emerald-400 font-mono">I2C: 0x27</span>
+                    </div>
+                    <div className="bg-emerald-950 border border-emerald-700 rounded-lg p-3 font-mono text-emerald-300 text-sm sm:text-base tracking-widest">
+                      <div>WATER LEVEL: {String(waterLevel).padStart(3, ' ')}%</div>
+                      <div>PUMP: {pumpOn ? 'ON  [FILLING]' : 'OFF [STANDBY]'}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
+                      <div className="text-xs font-semibold text-slate-500 mb-1">⚡ 5V Relay Switch</div>
+                      <div className="flex items-center gap-2.5 mt-2">
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full ${
+                            pumpOn ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' : 'bg-slate-300'
+                          }`}
+                        />
+                        <span className="font-bold text-slate-900">
+                          {pumpOn ? 'RELAY CLOSED (Pump ON)' : 'RELAY OPEN (Pump OFF)'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-2">
+                        {waterLevel >= 90
+                          ? 'Auto-cutoff triggered at 90% to stop overflow.'
+                          : waterLevel <= 20
+                          ? 'Low water detected (≤20%) — pump turned ON.'
+                          : 'Normal operating range.'}
+                      </p>
+                    </div>
+
+                    <div className="p-4 rounded-xl border-2 border-sky-200 bg-sky-50/70">
+                      <div className="flex justify-between items-center mb-2">
+                        <span className="text-xs font-bold text-sky-900">📱 Blynk App (Parent's Phone)</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                          ● Online
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-sky-100">
+                        <div>
+                          <div className="text-[11px] text-slate-500">Control Mode</div>
+                          <div className="text-xs font-bold text-slate-800">
+                            {autoMode ? 'Automatic Sensor' : 'Manual Override'}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const nextAuto = !autoMode;
+                            setAutoMode(nextAuto);
+                            if (!nextAuto) setPumpOn(!pumpOn);
+                          }}
+                          className="px-2.5 py-1.5 rounded-md bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer"
+                        >
+                          {autoMode ? 'Switch Manual' : 'Switch Auto'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <div className="mb-5">
+                <h3 className="text-xl font-bold text-slate-900">2. How Our 5 Building Blocks Work Together</h3>
+                <p className="text-sm text-slate-500">Simple everyday explanations of every component on our project table.</p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {COMPONENTS_DATA.map((item) => (
+                  <div key={item.id} className={`rounded-2xl border p-5 ${item.color} flex flex-col justify-between`}>
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-3xl">{item.emoji}</span>
+                        <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${item.badge}`}>
+                          {item.role}
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-lg mb-1">{item.name}</h4>
+                      <p className="text-xs font-semibold italic opacity-85 mb-2">"{item.analogy}"</p>
+                      <p className="text-sm opacity-90 leading-relaxed">{item.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+              <div className="mb-6">
+                <h3 className="text-xl font-bold text-slate-900">3. Quick 5-Question Parent Challenge 🎯</h3>
+                <p className="text-sm text-slate-500">Test what you just learned and see how well you know smart water automation!</p>
+              </div>
+
+              <div className="space-y-6">
+                {QUIZ_QUESTIONS.map((q) => {
+                  const userChoice = selectedAnswers[q.id];
+                  return (
+                    <div key={q.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                      <p className="font-semibold text-slate-900 mb-3 text-sm sm:text-base">{q.question}</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {q.options.map((opt, idx) => {
+                          let btnStyle = 'bg-white border-slate-200 hover:border-blue-400 text-slate-700';
+                          if (quizSubmitted) {
+                            if (idx === q.correctIndex) {
+                              btnStyle = 'bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold';
+                            } else if (userChoice === idx) {
+                              btnStyle = 'bg-rose-50 border-rose-400 text-rose-900';
+                            }
+                          } else if (userChoice === idx) {
+                            btnStyle = 'bg-blue-50 border-blue-600 text-blue-900 font-semibold';
+                          }
+
+                          return (
+                            <button
+                              key={idx}
+                              disabled={quizSubmitted}
+                              onClick={() => setSelectedAnswers({ ...selectedAnswers, [q.id]: idx })}
+                              className={`text-left p-3 rounded-lg border text-xs sm:text-sm transition cursor-pointer ${btnStyle}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {quizSubmitted && (
+                        <div className="mt-3 text-xs sm:text-sm p-3 rounded-lg bg-blue-50 text-blue-900 border border-blue-100">
+                          <strong>Explanation:</strong> {q.explanation}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {!quizSubmitted ? (
+                <button
+                  onClick={() => setQuizSubmitted(true)}
+                  disabled={Object.keys(selectedAnswers).length < QUIZ_QUESTIONS.length}
+                  className="mt-6 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold text-sm transition cursor-pointer"
+                >
+                  {Object.keys(selectedAnswers).length < QUIZ_QUESTIONS.length
+                    ? `Answer all ${QUIZ_QUESTIONS.length} questions to check score`
+                    : 'Check My Score 🎉'}
+                </button>
+              ) : (
+                <div className="mt-6 p-5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="text-lg font-extrabold text-emerald-900">
+                      You scored {score} out of {QUIZ_QUESTIONS.length}! 🌟
+                    </div>
+                    <p className="text-xs sm:text-sm text-emerald-800">
+                      {score >= 4
+                        ? 'Amazing! You are officially a Smart Water Automation Expert.'
+                        : 'Great effort! Read the explanations above to see how each part helps save water.'}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedAnswers({});
+                      setQuizSubmitted(false);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 cursor-pointer"
+                  >
+                    Retake Quiz
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7">
+              <h3 className="text-xl font-bold text-slate-900 mb-1">4. Leave a Note for Our Science Fair Team ✍️</h3>
+              <p className="text-sm text-slate-500 mb-5">Your encouragement and feedback mean a lot to us!</p>
+
+              {!feedbackSubmitted ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setFeedbackSubmitted(true);
+                  }}
+                  className="space-y-4 max-w-xl"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Parent / Visitor Name</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g., Mrs. Sharma"
+                      value={parentName}
+                      onChange={(e) => setParentName(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Rate Our Project</label>
+                    <div className="flex gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          type="button"
+                          key={star}
+                          onClick={() => setRating(star)}
+                          className={`text-2xl cursor-pointer ${star <= rating ? 'text-amber-400' : 'text-slate-300'}`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Your Message or Suggestion</label>
+                    <textarea
+                      rows="3"
+                      required
+                      placeholder="Write a quick comment for the students..."
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"
+                  >
+                    Submit Feedback
+                  </button>
+                </form>
+              ) : (
+                <div className="p-5 rounded-xl bg-indigo-50 border border-indigo-200 max-w-xl">
+                  <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-1">
+                    Visitor Appreciation Pass
+                  </div>
+                  <h4 className="text-lg font-extrabold text-indigo-950">
+                    Thank you, {parentName}! {'★'.repeat(rating)}
+                  </h4>
+                  <p className="text-sm text-indigo-900 mt-1 italic">"{comment}"</p>
+                  <p className="text-xs text-indigo-700 mt-3">
+                    Show this card at the booth or click <strong>Reset for Next Visitor</strong> at the top for the next parent.
+                  </p>
+                </div>
+              )}
+            </section>
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
